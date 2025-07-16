@@ -73,6 +73,7 @@ async function run() {
     const db = client.db("EduManage"); // your database name
     const usersCollection = db.collection("Users");
     const classCollection = db.collection("classes");
+    const assignmentsCollection = db.collection("assignments");
 
     /* __________________________________________________________________
                     ****👤User all route *****
@@ -124,6 +125,7 @@ async function run() {
                     ****Teacher related route *****
     ==================================================================== */
 
+    // get class id data with id
     app.get("/my-class/:id", verifyToken, async (req, res) => {
       const id = req.params.id;
       const decodedEmail = req.decoded.email;
@@ -177,7 +179,7 @@ async function run() {
 
       try {
         const newClass = req.body;
-        console.log(newClass);
+        // console.log(newClass);
 
         const { instructorEmail } = newClass;
         console.log(instructorEmail);
@@ -200,6 +202,52 @@ async function run() {
       }
     });
 
+    // Get all assignments for a specific classId
+    app.get("/class/assignments/:id", verifyToken, async (req, res) => {
+      const classId = req.params.id;
+      const useremail = req.query.email;
+      const tokenEmail = req.decoded.email;
+
+      // console.log(classId, tokenEmail, useremail);
+      //  No email? Reject
+      if (useremail !== tokenEmail) {
+        return res
+          .status(401)
+          .send({ message: "Unauthorized: Email is required" });
+      }
+
+      try {
+        const assignments = await assignmentsCollection
+          .find({ classId })
+          .toArray();
+
+        res.send(assignments);
+      } catch (err) {
+        res.status(500).send({ message: "Server Error", error: err.message });
+      }
+    });
+
+    app.post("/assignments", verifyToken, async (req, res) => {
+      const assignment = req.body;
+      const tokenUserEmail = req.decoded.email;
+      const useremail = assignment.assignmentCreator;
+
+      console.log("assignment", assignment);
+      console.log("tokenemail", tokenUserEmail),
+        console.log("useremail", useremail);
+      if (tokenUserEmail !== useremail) {
+        return res.status(401).send({ message: "Unauthorized acees " });
+      }
+
+      try {
+        const result = await assignmentsCollection.insertOne(assignment);
+        res.status(201).send({ message: "Assignment created", result: result });
+      } catch (error) {
+        console.error("Error creating assignment:", error);
+        res.status(500).send({ error: "Internal server error" });
+      }
+    });
+
     // teacher update class API
     app.put("/update-class/:id", async (req, res) => {
       const classId = req.params.id;
@@ -210,6 +258,7 @@ async function run() {
         price: updatedData.price,
         image: updatedData.image,
         description: updatedData.description,
+        updatedAt: new Date().toISOString(),
       };
       // console.log("classId", classId);
       // console.log(updateClass);
