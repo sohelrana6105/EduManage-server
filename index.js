@@ -1,7 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
-const { MongoClient, ServerApiVersion } = require("mongodb");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 // jwt step : 1 in sever
 const jwt = require("jsonwebtoken");
 
@@ -74,9 +74,9 @@ async function run() {
     const usersCollection = db.collection("Users");
     const classCollection = db.collection("classes");
 
-    /*  ================================================================
+    /* __________________________________________________________________
                     ****👤User all route *****
-    ==================================================================== */
+    __________________________________________________________________ */
 
     //  Get user role in and send to the client side
 
@@ -124,6 +124,51 @@ async function run() {
                     ****Teacher related route *****
     ==================================================================== */
 
+    app.get("/my-class/:id", verifyToken, async (req, res) => {
+      const id = req.params.id;
+      const decodedEmail = req.decoded.email;
+
+      const cls = await classCollection.findOne({ _id: new ObjectId(id) });
+
+      if (!cls) {
+        return res.status(404).send({ error: "Class not found" });
+      }
+
+      if (cls.instructorEmail !== decodedEmail) {
+        return res
+          .status(403)
+          .send({ error: "Forbidden: You can't access this class" });
+      }
+
+      res.send(cls);
+    });
+
+    //  GET: Get all classes for a specific teacher
+    app.get("/my-classes", verifyToken, async (req, res) => {
+      try {
+        const email = req.query.email;
+
+        if (!email) {
+          return res.status(400).send({ message: "Email query is required" });
+        }
+
+        // Optional: verify that the email in token matches query
+        const tokenEmail = req.decoded?.email;
+        if (email !== tokenEmail) {
+          return res.status(403).send({ message: "Forbidden: email mismatch" });
+        }
+
+        const classes = await classCollection
+          .find({ instructorEmail: email })
+          .toArray();
+
+        res.send(classes);
+      } catch (error) {
+        console.error("Error getting teacher classes:", error);
+        res.status(500).send({ message: "Failed to load classes" });
+      }
+    });
+
     // POST: Add a new class
     // Protected routes
     app.post("/add-class", verifyToken, async (req, res) => {
@@ -152,6 +197,34 @@ async function run() {
         res
           .status(500)
           .send({ success: false, message: "Failed to add class" });
+      }
+    });
+
+    app.put("/update-class/:id", async (req, res) => {
+      const classId = req.params.id;
+      const updatedData = req.body;
+
+      const updateClass = {
+        title: updatedData.title,
+        price: updatedData.price,
+        image: updatedData.image,
+        description: updatedData.description,
+      };
+      console.log("classId", classId);
+      console.log(updateClass);
+
+      try {
+        const result = await classCollection.updateOne(
+          { _id: new ObjectId(classId) },
+          {
+            $set: updateClass,
+          }
+        );
+
+        res.send(result);
+      } catch (error) {
+        console.error("Error updating class:", error);
+        res.status(500).send({ error: "Failed to update class" });
       }
     });
 
