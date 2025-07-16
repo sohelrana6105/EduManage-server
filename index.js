@@ -200,6 +200,7 @@ async function run() {
       }
     });
 
+    // teacher update class API
     app.put("/update-class/:id", async (req, res) => {
       const classId = req.params.id;
       const updatedData = req.body;
@@ -210,8 +211,8 @@ async function run() {
         image: updatedData.image,
         description: updatedData.description,
       };
-      console.log("classId", classId);
-      console.log(updateClass);
+      // console.log("classId", classId);
+      // console.log(updateClass);
 
       try {
         const result = await classCollection.updateOne(
@@ -225,6 +226,38 @@ async function run() {
       } catch (error) {
         console.error("Error updating class:", error);
         res.status(500).send({ error: "Failed to update class" });
+      }
+    });
+
+    // teacher delete api route
+    app.delete("/my-class/:id", verifyToken, async (req, res) => {
+      const classId = req.params.id;
+      const tokenEmail = req.decoded.email;
+      const { teacherEmail } = req.body;
+
+      // console.log("classID", classId);
+      // console.log("tokenemail", tokenEmail);
+      // console.log("req body", req.body);
+
+      // Match email in token vs client request
+      if (tokenEmail !== teacherEmail) {
+        return res
+          .status(403)
+          .send({ message: "Unauthorized request. Email mismatch." });
+      }
+
+      // console.log("verified");
+
+      const result = await classCollection.deleteOne({
+        _id: new ObjectId(classId),
+      });
+
+      // const result = true;
+
+      if (result) {
+        res.send({ message: "Class deleted successfully", result });
+      } else {
+        res.status(400).send({ message: "Failed to delete class" });
       }
     });
 
