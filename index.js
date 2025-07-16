@@ -94,6 +94,18 @@ async function run() {
 
       res.send({ role: user.role });
     });
+    // GET /users/:email
+    app.get("/users/:email", verifyToken, async (req, res) => {
+      const email = req.params.email;
+      const tokenEmail = req.decoded.email;
+
+      if (tokenEmail !== email) {
+        return res.status(401).send({ message: "Unauthorized acces" });
+      }
+
+      const user = await usersCollection.findOne({ email });
+      res.send(user);
+    });
 
     //  Post user in the database  after register
 
