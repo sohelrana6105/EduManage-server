@@ -136,6 +136,38 @@ async function run() {
     /*  ================================================================
                     ****Teacher related route *****
     ==================================================================== */
+    // Get all class which is aproved
+    app.get("/allclass", verifyToken, async (req, res) => {
+      const useremail = req.query.email;
+      const tokenEmail = req.decoded.email;
+      // console.log(useremail);
+
+      if (tokenEmail !== useremail) {
+        return res
+          .status(403)
+          .send({ message: "access denided User email must needed" });
+      }
+
+      const approvedClasses = await classCollection
+        .find({ status: "approved" })
+        .toArray();
+      res.send(approvedClasses);
+    });
+
+    // Get single class ID based
+    app.get("/class/:id", async (req, res) => {
+      const classId = req.params.id;
+      // console.log(classId);
+
+      if (!ObjectId.isValid(classId)) {
+        return res.status(400).send({ message: "Invalid ID" });
+      }
+
+      const query = { _id: new ObjectId(classId) };
+
+      const singleclass = await classCollection.findOne(query);
+      res.send(singleclass);
+    });
 
     // get class id data with id
     app.get("/my-class/:id", verifyToken, async (req, res) => {
