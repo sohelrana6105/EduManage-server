@@ -77,6 +77,9 @@ async function run() {
     const classCollection = db.collection("classes");
     const assignmentsCollection = db.collection("assignments");
     const EnrollmentCollecton = db.collection("enrollments");
+    const assignmentSubmissionCollecton = db.collection("assignmentSubmission");
+    const feedbackCollection = db.collection("feedbacks");
+    const teacherApplicationsCollection = db.collection("teacherApplications");
 
     /* __________________________________________________________________
                     ****👤User all route *****
@@ -279,9 +282,9 @@ async function run() {
       const tokenUserEmail = req.decoded.email;
       const useremail = assignment.assignmentCreator;
 
-      console.log("assignment", assignment);
-      console.log("tokenemail", tokenUserEmail),
-        console.log("useremail", useremail);
+      // console.log("assignment", assignment);
+      // console.log("tokenemail", tokenUserEmail),
+      //   console.log("useremail", useremail);
       if (tokenUserEmail !== useremail) {
         return res.status(401).send({ message: "Unauthorized acees " });
       }
@@ -292,6 +295,65 @@ async function run() {
       } catch (error) {
         console.error("Error creating assignment:", error);
         res.status(500).send({ error: "Internal server error" });
+      }
+    });
+
+    //total submission
+    app.get("/submissions/count/:id", async (req, res) => {
+      try {
+        const classId = req.params.id;
+        // console.log(classId);
+        const submissionCount =
+          await assignmentSubmissionCollecton.countDocuments({
+            classId,
+          });
+        // console.log(submissionCount);
+        res.send(submissionCount);
+      } catch (error) {
+        console.error("Error fetching submission count:", error);
+        res.status(500).send({ error: "Failed to fetch submission count" });
+      }
+    });
+
+    // class assignmet submission data lish
+    app.post("/submissions", async (req, res) => {
+      const submission = req.body;
+      const { assignmentId, studentEmail } = submission;
+      // console.log(submission);
+
+      try {
+        // Optional: Check for duplicate submission
+        const existing = await assignmentSubmissionCollecton.findOne({
+          assignmentId,
+          studentEmail,
+        });
+
+        if (existing) {
+          return res.status(400).send({
+            message: "You already submitted this assignment.",
+            exist: "exist",
+          });
+        }
+
+        // Save the submission
+        const insertResult = await assignmentSubmissionCollecton.insertOne(
+          submission
+        );
+
+        // Increment the submission count in assignments collection
+        const updateResult = await assignmentsCollection.updateOne(
+          { _id: new ObjectId(assignmentId) },
+          { $inc: { submissionCount: 1 } }
+        );
+
+        res.send({
+          message: "Submitted and counter updated",
+          updateResult,
+          insertResult,
+        });
+      } catch (err) {
+        console.error("Submission Error:", err);
+        res.status(500).send({ error: "Failed to submit assignment" });
       }
     });
 
@@ -357,9 +419,128 @@ async function run() {
       }
     });
 
+    // teache on Edumanage --------
+    // --------------------
+
+    // GET: Get a user's request status
+    app.get(
+      "/teacher-requests/status/:email",
+      verifyToken,
+      async (req, res) => {
+        try {
+          const email = req.params.email;
+
+          const tokenEmail = req.decoded.email;
+          if (email !== tokenEmail) {
+            return res
+              .status(403)
+              .send({ message: "Forbidden acces .You cant request" });
+          }
+
+          const result = await teacherApplicationsCollection.findOne({ email });
+          res.send(result);
+        } catch (error) {
+          res.status(500).send({ message: error.message });
+        }
+      }
+    );
+
+    // POST: Submit teacher request
+    app.post("/teacher-requests", verifyToken, async (req, res) => {
+      try {
+        const data = req.body;
+        const { email } = data;
+        const tokenEmail = req.decoded.email;
+        if (email !== tokenEmail) {
+          return res
+            .status(403)
+            .send({ message: "Forbidden acces .You cant request" });
+        }
+        // console.log(data);
+
+        // Check if there's already a pending or approved request for the user
+        const existingRequest = await teacherApplicationsCollection.findOne({
+          email: email,
+          status: "pending", // Block unless rejected
+        });
+
+        if (existingRequest) {
+          return res.status(400).send({
+            message: "You have already submitted a request which is pending ",
+          });
+        }
+
+        const result = await teacherApplicationsCollection.insertOne(data);
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({
+          message: "Failed to submit teacher request.",
+          error: error.message,
+        });
+      }
+    });
+
+    // PATCH: Re-request
+    app.patch(
+      "/teacher-requests/retry/:email",
+      verifyToken,
+      async (req, res) => {
+        const updateData = req.body; // { experience, title, category }
+        const email = req.params.email;
+        const tokenEmail = req.decoded.email;
+
+        if (tokenEmail !== email) {
+          res.status(403).send({ error: "Forbidden acces" });
+        }
+
+        try {
+          console.log("email", email);
+          console.log(updateData);
+
+          const updateFields = {
+            status: "pending",
+            updateAt: new Date(),
+            ...updateData,
+          };
+
+          const result = await teacherApplicationsCollection.updateOne(
+            { email, status: "rejected" },
+            { $set: updateFields }
+          );
+
+          res.send(result);
+        } catch (error) {
+          console.error(error);
+          res.status(500).send({ error: "Failed to update request" });
+        }
+      }
+    );
+
+    /**-------------------------------
+         Admin  Related  api
+-------------------------------- */
+
     /**-------------------------------
          Paymeent Related  api
 -------------------------------- */
+
+    // GET /enrolled/check?classId=xxx&email=xxx
+    app.get("/enrolled/check", async (req, res) => {
+      const { classId, email } = req.query;
+      console.log(classId, email);
+
+      const enrolled = await EnrollmentCollecton.findOne({ classId, email });
+      res.send({ enrolled: !!enrolled });
+    });
+
+    // enrolled classes
+    app.get("/enrolled-classes/:email", async (req, res) => {
+      const email = req.params.email;
+      const enrolled = await EnrollmentCollecton.find({ email }).toArray();
+      res.send(enrolled);
+    });
+
+    // enroll info
     app.post("/enroll", async (req, res) => {
       const paymentData = req.body;
       const { classId } = paymentData;
@@ -403,6 +584,26 @@ async function run() {
         res.status(500).send({ error: "Failed to create payment intent" });
       }
     });
+
+    /**----------------------------
+ * --------------------------
+ ---------------------------*/
+    // feedbacks POST route
+    app.post("/feedback", async (req, res) => {
+      try {
+        const feedback = req.body;
+        console.log(feedback);
+
+        const result = await feedbackCollection.insertOne(feedback);
+
+        res.status(201).send(result);
+      } catch (error) {
+        console.error("Error submitting feedback:", error);
+        res.status(500).send({ message: "Failed to submit feedback" });
+      }
+    });
+
+    // -----------------------------------------------
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
