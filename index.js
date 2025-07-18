@@ -4,6 +4,8 @@ require("dotenv").config();
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 // jwt step : 1 in sever
 const jwt = require("jsonwebtoken");
+// Stripe js : 1
+const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -74,6 +76,7 @@ async function run() {
     const usersCollection = db.collection("Users");
     const classCollection = db.collection("classes");
     const assignmentsCollection = db.collection("assignments");
+    const EnrollmentCollecton = db.collection("enrollments");
 
     /* __________________________________________________________________
                     ****👤User all route *****
@@ -157,7 +160,7 @@ async function run() {
     // Get single class ID based
     app.get("/class/:id", async (req, res) => {
       const classId = req.params.id;
-      // console.log(classId);
+      console.log(classId);
 
       if (!ObjectId.isValid(classId)) {
         return res.status(400).send({ message: "Invalid ID" });
@@ -351,6 +354,53 @@ async function run() {
         res.send({ message: "Class deleted successfully", result });
       } else {
         res.status(400).send({ message: "Failed to delete class" });
+      }
+    });
+
+    /**-------------------------------
+         Paymeent Related  api
+-------------------------------- */
+    app.post("/enroll", async (req, res) => {
+      const paymentData = req.body;
+      const { classId } = paymentData;
+
+      console.log("payment data", paymentData);
+
+      try {
+        const result = await EnrollmentCollecton.insertOne(paymentData);
+
+        // Also update class enrolled count if needed
+        await classCollection.updateOne(
+          { _id: new ObjectId(classId) },
+          { $inc: { enrolled: 1 } }
+        );
+
+        res.send({ success: true, insertedId: result.insertedId });
+      } catch (error) {
+        res.status(500).send({ error: "Enrollment failed" });
+      }
+    });
+
+    // Backend: Create Payment Intent
+    app.post("/create-payment-intent", async (req, res) => {
+      const { amount: amountInCents } = req.body;
+      console.log(amountInCents);
+
+      if (!amountInCents || typeof amountInCents !== "number") {
+        return res.status(400).send({ error: "Invalid amount" });
+      }
+
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: Math.round(amountInCents), // ensure it's an integer
+          currency: "usd",
+          payment_method_types: ["card"],
+        });
+
+        res.send({ clientSecret: paymentIntent.client_secret });
+      } catch (err) {
+        console.error("Stripe Payment Intent Error:", err.message);
+        res.status(500).send({ error: "Failed to create payment intent" });
       }
     });
 
