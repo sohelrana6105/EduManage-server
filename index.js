@@ -81,6 +81,26 @@ async function run() {
     const feedbackCollection = db.collection("feedbacks");
     const teacherApplicationsCollection = db.collection("teacherApplications");
 
+    /**-----------------------------
+ Verify admin route here  beacuse after collection is use
+ if you dont do this it will show refererece error usecollection is no defined
+ --------------------------------*/
+
+    const verifyAdmin = async (req, res, next) => {
+      const email = req.decoded.email;
+      console.log(email);
+      const user = await usersCollection.findOne({ email });
+      console.log(user.role);
+
+      if (user?.role !== "admin") {
+        return res.status(403).send({
+          message: "forbidden -you are not admin . Only admin can acces here",
+        });
+      }
+
+      next();
+    };
+
     /* __________________________________________________________________
                     ****👤User all route *****
     __________________________________________________________________ */
@@ -519,6 +539,55 @@ async function run() {
     /**-------------------------------
          Admin  Related  api
 -------------------------------- */
+    // get all the request of teacher
+    app.get("/teacher-requests", verifyToken, verifyAdmin, async (req, res) => {
+      const requests = await teacherApplicationsCollection.find().toArray();
+      res.send(requests);
+    });
+    // update the teacher request statues when admin will approved
+    app.patch(
+      "/teacher-requests/approve/:email",
+      verifyToken,
+      verifyAdmin,
+      async (req, res) => {
+        const email = req.params.email;
+        console.log(email);
+
+        const updateRequest = await teacherApplicationsCollection.updateOne(
+          { email },
+          { $set: { status: "approved", updateAt: new Date().toISOString() } }
+        );
+
+        const updateUser = await usersCollection.updateOne(
+          { email },
+          { $set: { role: "teacher", updateAt: new Date().toISOString() } }
+        );
+
+        res.send({ requestUpdate: updateRequest, userUpdate: updateUser });
+      }
+    );
+    // update the teacher request when admin will reject
+    app.patch(
+      "/teacher-requests/reject/:email",
+      verifyToken,
+      verifyAdmin,
+      async (req, res) => {
+        const email = req.params.email;
+        console.log(email);
+
+        const result = await teacherApplicationsCollection.updateOne(
+          { email },
+          { $set: { status: "rejected", updateAt: new Date().toISOString() } }
+        );
+
+        const updateUser = await usersCollection.updateOne(
+          { email },
+          { $set: { role: "student", updateAt: new Date().toISOString() } }
+        );
+
+        res.send({ result, updateUser });
+      }
+    );
 
     /**-------------------------------
          Paymeent Related  api
