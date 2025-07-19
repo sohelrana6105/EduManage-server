@@ -589,6 +589,65 @@ async function run() {
       }
     );
 
+    //  Get the user by email only Admin can do this
+    app.get("/users", verifyToken, verifyAdmin, async (req, res) => {
+      const search = req.query.search || "";
+
+      // console.log(search);
+      // Regex conditoion for email field
+      const nameCondition = {
+        name: { $regex: search, $options: "i" },
+      };
+
+      // Regex conditoion for name field
+      const emailCondition = {
+        email: { $regex: search, $options: "i" },
+      };
+
+      // Final query (OR conditon)
+      const query = {
+        $or: [nameCondition, emailCondition],
+      };
+
+      // const query = {
+      //   $or: [
+      //     { name: { $regex: search, $options: "i" } },
+      //     { email: { $regex: search, $options: "i" } },
+      //   ],
+      // };
+
+      const users = await usersCollection.find(query).toArray();
+      res.send(users);
+    });
+
+    // uudate the user role when admin will click the {make admin} button
+
+    app.patch(
+      "/users/admin/:email",
+      verifyToken,
+      verifyAdmin,
+      async (req, res) => {
+        try {
+          const email = req.params.email;
+          const id = req.body.userID;
+
+          console.log("email:", email, "id:", id);
+
+          const result = await usersCollection.updateOne(
+            { _id: new ObjectId(id), email: email },
+            { $set: { role: "admin" } }
+          );
+
+          res.send(result);
+        } catch (error) {
+          console.error("Error making admin:", error);
+          res
+            .status(500)
+            .send({ message: "Internal Server Error", error: error.message });
+        }
+      }
+    );
+
     /**-------------------------------
          Paymeent Related  api
 -------------------------------- */
