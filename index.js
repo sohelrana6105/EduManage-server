@@ -88,9 +88,9 @@ async function run() {
 
     const verifyAdmin = async (req, res, next) => {
       const email = req.decoded.email;
-      console.log(email);
+      // console.log(email);
       const user = await usersCollection.findOne({ email });
-      console.log(user.role);
+      // console.log(user.role);
 
       if (user?.role !== "admin") {
         return res.status(403).send({
@@ -162,11 +162,11 @@ async function run() {
     /*  ================================================================
                     ****Teacher related route *****
     ==================================================================== */
-    // Get all class which is aproved
-    app.get("/allclass", verifyToken, async (req, res) => {
+    // Get all class which is aproved only
+    app.get("/allclass/approved", verifyToken, async (req, res) => {
       const useremail = req.query.email;
       const tokenEmail = req.decoded.email;
-      // console.log(useremail);
+      console.log(useremail);
 
       if (tokenEmail !== useremail) {
         return res
@@ -539,6 +539,13 @@ async function run() {
     /**-------------------------------
          Admin  Related  api
 -------------------------------- */
+
+    // Get all class which are added by the teach
+    app.get("/allclass", verifyToken, verifyAdmin, async (req, res) => {
+      const classesResult = await classCollection.find().toArray();
+      res.send(classesResult);
+    });
+
     // get all the request of teacher
     app.get("/teacher-requests", verifyToken, verifyAdmin, async (req, res) => {
       const requests = await teacherApplicationsCollection.find().toArray();
@@ -648,9 +655,107 @@ async function run() {
       }
     );
 
+    // when admin wll accept or approved the the class then status will change
+    app.patch(
+      "/classes/approve/:id",
+      verifyToken,
+      verifyAdmin,
+      async (req, res) => {
+        try {
+          const id = req.params.id;
+          console.log(id);
+          const result = await classCollection.updateOne(
+            { _id: new ObjectId(id) },
+            { $set: { status: "approved" } }
+          );
+
+          res.send(result);
+        } catch (error) {
+          console.error("Error approving class:", error.message);
+          res.status(500).send({ error: "Internal server error" });
+        }
+      }
+    );
+    // when admin wll reject  the the class then status will change
+    app.patch(
+      "/classes/reject/:id",
+      verifyToken,
+      verifyAdmin,
+      async (req, res) => {
+        try {
+          const id = req.params.id;
+          console.log(id);
+
+          const result = await classCollection.updateOne(
+            { _id: new ObjectId(id) },
+            { $set: { status: "rejected" } }
+          );
+
+          res.send(result);
+        } catch (error) {
+          console.error("Error rejecting class:", error.message);
+          res.status(500).send({ error: "Internal server error" });
+        }
+      }
+    );
+
+    /**------------------------
+          Home related api
+    --------------------------*/
+    // Get all popular class soritng by enrolled
+    app.get("/popular-classes", async (req, res) => {
+      try {
+        const popularClasses = await classCollection
+          .find({ status: "approved" }) // Only show approved classes
+          .sort({ enrolled: -1 }) // Sort by enrolled count, descending
+          .limit(6)
+          .toArray();
+
+        res.send(popularClasses);
+      } catch (error) {
+        console.error("Error fetching popular classes:", error.message);
+        res.status(500).send({ error: "Internal server error" });
+      }
+    });
+
+    // Get all feedback
+    // Get all feedbacks
+    app.get("/feedbacks", async (req, res) => {
+      try {
+        const result = await feedbackCollection.find().toArray();
+        res.status(200).send(result);
+      } catch (error) {
+        console.error("Error fetching feedbacks:", error);
+        res.status(500).send({ message: "Failed to fetch feedbacks." });
+      }
+    });
+
+    //  Total users,total enrollment,total classes
+    app.get("/edumanage-summary", async (req, res) => {
+      console.log("API hit: /edumanage-summary");
+      try {
+        const totalUsers = await usersCollection.estimatedDocumentCount();
+
+        const totalClasses = await classCollection.estimatedDocumentCount();
+
+        const totalEnrollments =
+          await EnrollmentCollecton.estimatedDocumentCount();
+
+        res.send({
+          totalUsers,
+          totalClasses,
+          totalEnrollments,
+        });
+        console.log("the outeput", totalUsers, totalClasses.totalEnrollments);
+      } catch (error) {
+        console.error("Error fetching admin stats:", error);
+        res.status(500).send({ message: "Server error" });
+      }
+    });
+
     /**-------------------------------
          Paymeent Related  api
--------------------------------- */
+        -------------------------------- */
 
     // GET /enrolled/check?classId=xxx&email=xxx
     app.get("/enrolled/check", async (req, res) => {
