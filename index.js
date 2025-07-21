@@ -542,8 +542,29 @@ async function run() {
 
     // Get all class which are added by the teach
     app.get("/allclass", verifyToken, verifyAdmin, async (req, res) => {
-      const classesResult = await classCollection.find().toArray();
-      res.send(classesResult);
+      try {
+        const page = parseInt(req.query.page);
+        const limit = parseInt(req.query.limit);
+        const skip = (page - 1) * limit;
+
+        console.log("page", page, "limit", limit, "skip", skip);
+
+        const classesResult = await classCollection
+          .find()
+          .skip(skip)
+          .limit(limit)
+          .toArray();
+        res.send(classesResult);
+      } catch (error) {}
+    });
+    // ------Total class count -------
+    app.get("/class-count", verifyToken, verifyAdmin, async (req, res) => {
+      try {
+        const count = await classCollection.estimatedDocumentCount();
+        res.send({ count });
+      } catch (error) {
+        res.status(500).send({ message: "Failed to get class count" });
+      }
     });
 
     // get all the request of teacher
@@ -732,7 +753,7 @@ async function run() {
 
     //  Total users,total enrollment,total classes
     app.get("/edumanage-summary", async (req, res) => {
-      console.log("API hit: /edumanage-summary");
+      // console.log("API hit: /edumanage-summary");
       try {
         const totalUsers = await usersCollection.estimatedDocumentCount();
 
@@ -746,11 +767,19 @@ async function run() {
           totalClasses,
           totalEnrollments,
         });
-        console.log("the outeput", totalUsers, totalClasses.totalEnrollments);
+        // console.log("the output", totalUsers, totalClasses.totalEnrollments);
       } catch (error) {
         console.error("Error fetching admin stats:", error);
         res.status(500).send({ message: "Server error" });
       }
+    });
+
+    /**_____________________________-
+          * pagination api route 
+    ________________________________*/
+
+    app.get("/pagination/count", async (req, body) => {
+      console.log("pagintion");
     });
 
     /**-------------------------------
