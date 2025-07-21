@@ -557,7 +557,8 @@ async function run() {
         res.send(classesResult);
       } catch (error) {}
     });
-    // ------Total class count -------
+
+    // ------Total class count  (for all class) -------
     app.get("/class-count", verifyToken, verifyAdmin, async (req, res) => {
       try {
         const count = await classCollection.estimatedDocumentCount();
@@ -619,33 +620,56 @@ async function run() {
 
     //  Get the user by email only Admin can do this
     app.get("/users", verifyToken, verifyAdmin, async (req, res) => {
-      const search = req.query.search || "";
+      try {
+        const search = req.query.search || "";
+        const page = parseInt(req.query.page);
+        const limit = parseInt(req.query.limit);
+        const skip = (page - 1) * limit;
+        console.log("page", page, "limit", limit);
 
-      // console.log(search);
-      // Regex conditoion for email field
-      const nameCondition = {
-        name: { $regex: search, $options: "i" },
-      };
+        // console.log(search);
+        // Regex conditoion for email field
+        const nameCondition = {
+          name: { $regex: search, $options: "i" },
+        };
 
-      // Regex conditoion for name field
-      const emailCondition = {
-        email: { $regex: search, $options: "i" },
-      };
+        // Regex conditoion for name field
+        const emailCondition = {
+          email: { $regex: search, $options: "i" },
+        };
 
-      // Final query (OR conditon)
-      const query = {
-        $or: [nameCondition, emailCondition],
-      };
+        // Final query (OR conditon)
+        const query = {
+          $or: [nameCondition, emailCondition],
+        };
 
-      // const query = {
-      //   $or: [
-      //     { name: { $regex: search, $options: "i" } },
-      //     { email: { $regex: search, $options: "i" } },
-      //   ],
-      // };
+        // const query = {
+        //   $or: [
+        //     { name: { $regex: search, $options: "i" } },
+        //     { email: { $regex: search, $options: "i" } },
+        //   ],
+        // };
 
-      const users = await usersCollection.find(query).toArray();
-      res.send(users);
+        const users = await usersCollection
+          .find(query)
+          .skip(skip)
+          .limit(limit)
+          .toArray();
+        res.send(users);
+      } catch (error) {
+        console.error("Error fetching paginated users:", error);
+        res.status(500).send({ message: "Server Error" });
+      }
+    });
+
+    //--------total users pagination count---------------
+    app.get("/user-count", verifyToken, verifyAdmin, async (req, res) => {
+      try {
+        const count = await usersCollection.estimatedDocumentCount();
+        res.send({ count });
+      } catch (error) {
+        res.status(500).send({ message: "Failed to get user count" });
+      }
     });
 
     // uudate the user role when admin will click the {make admin} button
@@ -772,14 +796,6 @@ async function run() {
         console.error("Error fetching admin stats:", error);
         res.status(500).send({ message: "Server error" });
       }
-    });
-
-    /**_____________________________-
-          * pagination api route 
-    ________________________________*/
-
-    app.get("/pagination/count", async (req, body) => {
-      console.log("pagintion");
     });
 
     /**-------------------------------
